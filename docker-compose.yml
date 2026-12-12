@@ -1,0 +1,114 @@
+
+services:
+
+  # =====================================
+  # DATABASE
+  # =====================================
+
+  db:
+    image: postgres:16-alpine
+
+    
+
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+    networks:
+      - taskflow-network
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+
+  # =====================================
+  # BACKEND
+  # =====================================
+
+  backend:
+    image: taskflow-backend:1.0.0
+
+    build:
+      context: .
+      dockerfile: docker/backend/Dockerfile
+
+    
+
+    restart: unless-stopped
+
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/${POSTGRES_DB}
+      DB_USERNAME: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+    networks:
+      - taskflow-network
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - curl -fsS http://localhost:8080/actuator/health || exit 1
+      interval: 30s
+      timeout: 5s
+      start_period: 40s
+      retries: 3
+
+
+  # =====================================
+  # FRONTEND
+  # =====================================
+
+  frontend:
+    image: taskflow-frontend:1.0.0
+
+    build:
+      context: .
+      dockerfile: docker/frontend/Dockerfile
+
+
+
+    restart: unless-stopped
+
+    ports:
+      - "${APP_PORT:-8081}:8080"
+
+    depends_on:
+      backend:
+        condition: service_healthy
+
+    networks:
+      - taskflow-network
+
+
+# =====================================
+# NETWORK
+# =====================================
+
+networks:
+  taskflow-network:
+    driver: bridge
+
+
+# =====================================
+# PERSISTENT STORAGE
+# =====================================
+
+volumes:
+  postgres_data:
