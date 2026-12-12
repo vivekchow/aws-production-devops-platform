@@ -1,15 +1,7 @@
 
 services:
-
-  # =====================================
-  # DATABASE
-  # =====================================
-
   db:
     image: postgres:16-alpine
-
-    
-
     restart: unless-stopped
 
     environment:
@@ -21,7 +13,7 @@ services:
       - postgres_data:/var/lib/postgresql/data
 
     networks:
-      - taskflow-network
+      - data
 
     healthcheck:
       test:
@@ -31,10 +23,8 @@ services:
       timeout: 5s
       retries: 5
 
-
-  # =====================================
-  # BACKEND
-  # =====================================
+    cpus: "1.0"
+    mem_limit: 512m
 
   backend:
     image: taskflow-backend:1.0.0
@@ -43,15 +33,12 @@ services:
       context: .
       dockerfile: docker/backend/Dockerfile
 
-    
-
     restart: unless-stopped
 
     environment:
       DB_URL: jdbc:postgresql://db:5432/${POSTGRES_DB}
       DB_USERNAME: ${POSTGRES_USER}
       DB_PASSWORD: ${POSTGRES_PASSWORD}
-
       SPRING_JPA_HIBERNATE_DDL_AUTO: update
 
     depends_on:
@@ -59,7 +46,8 @@ services:
         condition: service_healthy
 
     networks:
-      - taskflow-network
+      - edge
+      - data
 
     healthcheck:
       test:
@@ -70,10 +58,16 @@ services:
       start_period: 40s
       retries: 3
 
+    cpus: "1.0"
+    mem_limit: 768m
 
-  # =====================================
-  # FRONTEND
-  # =====================================
+    security_opt:
+      - no-new-privileges:true
+
+    read_only: true
+
+    tmpfs:
+      - /tmp:size=64m
 
   frontend:
     image: taskflow-frontend:1.0.0
@@ -81,8 +75,6 @@ services:
     build:
       context: .
       dockerfile: docker/frontend/Dockerfile
-
-
 
     restart: unless-stopped
 
@@ -94,21 +86,18 @@ services:
         condition: service_healthy
 
     networks:
-      - taskflow-network
+      - edge
 
-
-# =====================================
-# NETWORK
-# =====================================
+    cpus: "0.5"
+    mem_limit: 256m
 
 networks:
-  taskflow-network:
+  edge:
     driver: bridge
 
-
-# =====================================
-# PERSISTENT STORAGE
-# =====================================
+  data:
+    driver: bridge
+    internal: true
 
 volumes:
   postgres_data:
